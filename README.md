@@ -47,6 +47,14 @@ npm run replay -- --days 5 --no-jev    # free, no Jev requests
 A replay runs the live code over past one-minute prices. Seven days of two symbols costs about $0.14 in Jev requests. It assumes a spread, because past bars do not include one,
 and it does not include past news. Treat it as a first filter. The live run is the real test.
 
+## Read finished runs online
+
+```bash
+npm run online -- --live data/state.json    # adds the newest replay by itself
+```
+
+This writes the dashboard and its numbers to `data/online` as plain files that any web host can serve. They contain no keys. It is a copy of finished runs: it does not trade and does not update by itself.
+
 ## How a trade happens
 
 Once a minute, for each symbol, Jev gets the last hour of candles plus recent headlines and answers small yes-or-no questions:
@@ -91,6 +99,7 @@ are the fairer test. They have not been tested yet.
 | File | Job |
 |---|---|
 | `src/questions.js` | What Jev sees and is asked, and the decision table |
+| `src/online.js` | Writes finished runs as files for a web host |
 | `src/engine.js` | One loop, shared by live trading and replays |
 | `src/paper.js` | Fake-money account: fills, costs, stops, limits |
 | `src/scorecard.js` | Checks forecasts, writes the verdict |

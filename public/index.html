@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jev paper trading</title>
+<meta name="claude:search" content="A dashboard for a day-trading bot that uses fake money on real market prices. It compares the Jev model with the same rules without Jev and with buy and hold: result after costs, every recent trade, how often the forecasts were right, and what trading cost.">
 <style>
 :root {
   color-scheme: light;
@@ -13,13 +14,20 @@
   --up: #006c10; --down: #b3261e; --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     color-scheme: dark;
     --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
     --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10); --wash: rgba(255,255,255,.05);
     --jev: #338ced; --rules: #e76624; --hold: #00a888;
     --up: #53c556; --down: #f2837b;
   }
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10); --wash: rgba(255,255,255,.05);
+  --jev: #338ced; --rules: #e76624; --hold: #00a888;
+  --up: #53c556; --down: #f2837b;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -81,6 +89,10 @@ p { margin: 0; }
 .rows .right { text-align: right; }
 .rows .wide { grid-column: 1 / -1; }
 .more { font: inherit; font-size: 13px; color: var(--ink); background: var(--wash); border: 0; border-radius: 8px; padding: 8px 14px; margin-top: 8px; cursor: pointer; }
+.runs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--wash); }
+.runs[hidden] { display: none; }
+.runs button { flex: 1; min-height: 44px; font: inherit; color: var(--ink-2); background: none; border: 0; border-radius: 9px; cursor: pointer; }
+.runs button[aria-pressed=true] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--ring); }
 .tabs { display: flex; gap: 4px; }
 .tabs button { font: inherit; font-size: 13px; color: var(--ink-2); background: none; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 .tabs button[aria-pressed=true] { background: var(--wash); color: var(--ink); font-weight: 600; }
@@ -98,6 +110,7 @@ details.table div { max-height: 220px; overflow: auto; margin-top: 8px; }
     <h1>Jev paper trading</h1>
     <p class="quiet" id="status">Connecting...</p>
   </header>
+  <div class="runs" id="runs" hidden></div>
   <div id="notes" class="stack"></div>
   <section class="card verdict" id="verdict" aria-live="polite"></section>
   <div class="cols">
@@ -116,7 +129,7 @@ details.table div { max-height: 220px; overflow: auto; margin-top: 8px; }
     </div>
     <div class="stack">
       <section class="card prices">
-        <div class="head"><h2>Live prices</h2><span class="quiet" id="market"></span></div>
+        <div class="head"><h2 id="prices-title">Live prices</h2><span class="quiet" id="market"></span></div>
         <div id="symbols"></div>
       </section>
       <section class="card">
@@ -133,6 +146,7 @@ details.table div { max-height: 220px; overflow: auto; margin-top: 8px; }
   </div>
 </main>
 <script>
+const RUNS = null; // npm run online lists saved runs here
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -179,10 +193,13 @@ function icon(state) {
 function render(s) {
   last = s;
   const late = s.pricesAt ? Math.round((s.now - s.pricesAt) / 1000) : null;
-  $('status').textContent = `${s.simulated ? 'Made-up prices' : 'Real prices'}, fake money. ${late === null ? 'No prices yet' : late > 60 ? `Prices are ${Math.round(late / 60)} min old` : `Updated ${clockText(s.pricesAt)}`}`;
+  if (s.saved) $('status').textContent = `${s.simulated ? 'Made-up prices' : 'Real prices'}, fake money. ${dayText(s.saved.from)} to ${dayText(s.saved.to)}`;
+  else $('status').textContent = `${s.simulated ? 'Made-up prices' : 'Real prices'}, fake money. ${late === null ? 'No prices yet' : late > 60 ? `Prices are ${Math.round(late / 60)} min old` : `Updated ${clockText(s.pricesAt)}`}`;
 
   const notes = [];
   if (s.simulated) notes.push(el('p', { class: 'note fake' }, 'These prices are generated for testing. Nothing here says anything about Jev or the real market.'));
+  if (s.saved?.kind === 'replay') notes.push(el('p', { class: 'note' }, 'A test on past prices. The bot went through these days minute by minute and never saw ahead. The gap between buying and selling prices is an estimate.'));
+  if (s.saved?.kind === 'live') notes.push(el('p', { class: 'note' }, 'This run is over. The bot is not trading now, so these numbers do not change.'));
   for (const e of s.errors) notes.push(el('p', { class: 'note bad' }, `${e.part} is not updating: ${e.message}. Trying again automatically.`));
   if (s.jev.error) notes.push(el('p', { class: 'note bad' }, `${s.jev.error}. Jev's account makes no new trades until this clears. Its stops still work.`));
   for (const n of s.notices) notes.push(el('p', { class: 'note' }, n));
@@ -299,7 +316,8 @@ function spark(values) {
 
 function drawSymbols(s) {
   const m = s.stockMarket;
-  $('market').textContent = !m ? 'Crypto, open all day and night' : m.open ? `US stocks open until ${clockText(m.nextClose)}` : m.nextOpen ? `US stocks open ${dayText(m.nextOpen)}` : 'US stocks closed';
+  $('prices-title').textContent = s.saved ? 'Prices at the end' : 'Live prices';
+  $('market').textContent = s.saved ? '' : !m ? 'Crypto, open all day and night' : m.open ? `US stocks open until ${clockText(m.nextClose)}` : m.nextOpen ? `US stocks open ${dayText(m.nextOpen)}` : 'US stocks closed';
   $('symbols').replaceChildren(...s.symbols.map((x) => {
     const r = x.read, view = r?.jev ?? r?.rules, who = r?.jev ? 'Jev' : 'Rules';
     const verb = { buy: 'Buy', sell: 'Sell', hold: 'No trade' };
@@ -328,7 +346,7 @@ function drawTrades(s) {
   const done = (allTrades ? a.trades : a.trades.slice(0, FEW)).map((t) => el('div', {}, el('b', {}, t.symbol), el('span', { class: `right num ${tone(t.pnl)}` }, `${gain(t.pnl)} (${pct(t.pnlPct)})`),
     el('span', { class: 'quiet' }, `${t.reasonIn}, then ${t.reasonOut.charAt(0).toLowerCase()}${t.reasonOut.slice(1)}`), el('span', { class: 'quiet right num' }, dayText(t.closedAt))));
   $('trades').replaceChildren(...(a.halted ? [el('div', {}, el('b', {}, 'Stopped for today'), el('span'), el('span', { class: 'quiet' }, 'The daily loss limit was reached.'))] : []),
-    ...(open.length + done.length ? [...open, ...done] : [el('p', { class: 'quiet' }, 'No trades yet. It only buys when the answers line up, so quiet stretches are normal.')]));
+    ...(open.length + done.length ? [...open, ...done] : [el('p', { class: 'quiet' }, s.saved ? 'No trades in this run. The answers never lined up for one.' : 'No trades yet. It only buys when the answers line up, so quiet stretches are normal.')]));
   $('more').hidden = a.trades.length <= FEW;
   $('more').textContent = allTrades ? 'Show fewer' : `Show the last ${a.trades.length}`;
   $('more').onclick = () => { allTrades = !allTrades; drawTrades(last); };
@@ -343,7 +361,7 @@ function drawScores(s) {
   })).childNodes);
   $('scores-note').textContent = `Each forecast says whether the price will be higher ${s.horizonMinutes} minutes later. Guessing gets 50%. If the likely range includes 50%, it has not shown any skill yet.`;
   $('costs').replaceChildren(...table(['', 'Fees', 'Spread and slippage'], accountKeys(s).map((k) => [NAMES[k], money(s.accounts[k].fees), money(s.accounts[k].costs)])).childNodes);
-  $('usage').textContent = s.jev.on ? `Jev: ${s.jev.callsToday.toLocaleString('en-US')} requests today, about ${money(s.jev.dollars, 3)} spent in total${s.jev.latencyMs ? `, last answer in ${s.jev.latencyMs} ms` : ''}.` : '';
+  $('usage').textContent = s.jev.on ? `Jev: ${s.saved ? `${s.jev.totalCalls.toLocaleString('en-US')} requests` : `${s.jev.callsToday.toLocaleString('en-US')} requests today`}, about ${money(s.jev.dollars, 3)} spent in total${s.jev.latencyMs ? `, last answer in ${s.jev.latencyMs} ms` : ''}.` : '';
 }
 
 async function refresh() {
@@ -354,9 +372,24 @@ async function refresh() {
     render(await res.json());
   } catch { $('status').textContent = 'Lost contact with the bot. Is it still running?'; }
 }
-refresh();
-setInterval(refresh, 5000);
-document.addEventListener('visibilitychange', refresh);
+async function openRun(i) {
+  $('runs').replaceChildren(...RUNS.map((r, n) => el('button', { type: 'button', 'aria-pressed': String(n === i), onclick: () => openRun(n) }, r.name)));
+  try {
+    const res = await fetch(RUNS[i].file);
+    if (!res.ok) throw new Error();
+    const s = await res.json();
+    hover = null; allTrades = false;
+    render(s);
+  } catch { $('status').textContent = 'Could not load this run. Reload the page to try again.'; }
+}
+if (RUNS) {
+  $('runs').hidden = RUNS.length < 2;
+  openRun(0);
+} else {
+  refresh();
+  setInterval(refresh, 5000);
+  document.addEventListener('visibilitychange', refresh);
+}
 addEventListener('resize', () => last && drawChart(last));
 </script>
 </body>

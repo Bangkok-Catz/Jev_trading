@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "replay": "node --env-file-if-exists=.env src/replay.js",
+    "online": "node --env-file-if-exists=.env src/online.js",
     "check": "node --env-file-if-exists=.env src/check.js",
     "reset": "node src/reset.js",
     "test": "node --test"
