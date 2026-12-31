@@ -50,6 +50,44 @@ export async function replay({ config, jev, bars, news = [], everyMinutes = 5, o
   return engine;
 }
 
+/**
+ * Ask Jev everything a replay will need, many at a time, then hand back a stand-in that looks the answers up.
+ * What Jev is asked depends only on the market, never on the account, so the replay comes out the same as asking in turn.
+ */
+export async function askAhead({ config, jev, bars, news, everyMinutes, atOnce = 12, onProgress }) {
+  const key = (state, questions) => JSON.stringify([state, questions]);
+  const asks = new Map(); // key -> { state, questions, now }
+  const standIn = (ask) => ({ enabled: true, model: jev.model, usage: jev.usage, status: jev.status, blocked: () => null, ask });
+  await replay({
+    config, bars, news, everyMinutes,
+    jev: standIn(async (state, questions, now) => {
+      asks.set(key(state, questions), { state, questions, now });
+      return Object.fromEntries(Object.keys(questions).map((id) => [id, 0.5]));
+    }),
+  });
+  const answers = new Map();
+  const queue = [...asks];
+  const total = queue.length;
+  let failed = 0;
+  let inARow = 0;
+  await Promise.all(Array.from({ length: atOnce }, async () => {
+    while (queue.length && inARow < 20) {
+      const [k, a] = queue.pop();
+      try { answers.set(k, await jev.ask(a.state, a.questions, a.now)); inARow = 0; } catch { failed++; inARow++; }
+      onProgress?.((answers.size + failed) / total);
+    }
+  }));
+  if (inARow >= 20) throw new Error(`Stopped, Jev keeps failing. ${jev.status.lastError}`);
+  return {
+    asked: total, failed,
+    jev: standIn(async (state, questions) => {
+      const found = answers.get(key(state, questions));
+      if (!found) throw new Error('Jev did not answer this one');
+      return found;
+    }),
+  };
+}
+
 export function report(engine) {
   const pc = (x) => `${x >= 0 ? '+' : ''}${x.toFixed(2)}%`;
   const r = engine.returns();
@@ -92,13 +130,12 @@ async function main() {
   const bars = await alpaca.bars(config.symbols, start, end);
   const total = [...bars.values()].reduce((s, l) => s + l.length, 0);
   console.log(`${total.toLocaleString('en-US')} one-minute bars. ${jev.enabled ? `Up to ${Math.ceil(total / every).toLocaleString('en-US')} Jev requests.` : 'Jev is off.'}`);
-  const engine = await replay({
-    config, jev, bars, everyMinutes: every,
-    onProgress: (p) => process.stdout.isTTY && process.stdout.write(`\r${Math.round(p * 100)}%`),
-  });
+  const show = (p) => process.stdout.isTTY && process.stdout.write(`\r${Math.round(p * 100)}%`);
+  const ahead = jev.enabled ? await askAhead({ config, jev, bars, everyMinutes: every, onProgress: show }) : null;
+  const engine = await replay({ config, jev: ahead?.jev ?? jev, bars, everyMinutes: every });
   if (process.stdout.isTTY) process.stdout.write('\r');
   console.log(`\n${report(engine)}`);
-  if (jev.enabled) console.log(`\n${jev.usage.totalCalls} Jev requests, ${jev.usage.totalTokens.toLocaleString('en-US')} tokens, about $${((jev.usage.totalTokens / 1e6) * JEV_DOLLARS_PER_MILLION_TOKENS).toFixed(3)}.${jev.status.lastError ? ` Last error: ${jev.status.lastError}` : ''}`);
+  if (jev.enabled) console.log(`\n${jev.usage.totalCalls} Jev requests, ${jev.usage.totalTokens.toLocaleString('en-US')} tokens, about $${((jev.usage.totalTokens / 1e6) * JEV_DOLLARS_PER_MILLION_TOKENS).toFixed(3)}.${ahead.failed ? ` ${ahead.failed} failed and led to no trade.` : ''}`);
   mkdirSync(config.dataDir, { recursive: true });
   const file = join(config.dataDir, `replay-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
   writeFileSync(file, JSON.stringify(engine.save()));

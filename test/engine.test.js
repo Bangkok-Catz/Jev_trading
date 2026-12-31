@@ -5,7 +5,7 @@ import { Alpaca } from '../src/alpaca.js';
 import { TRADING } from '../src/config.js';
 import { Engine } from '../src/engine.js';
 import { Jev } from '../src/jev.js';
-import { replay } from '../src/replay.js';
+import { askAhead, replay } from '../src/replay.js';
 import { fakeAlpaca, fakeTypeSafe, makeBars } from './fakes.js';
 
 const MIN = 60_000;
@@ -60,6 +60,22 @@ test('the daily request limit holds', async (t) => {
   const engine = new Engine({ config: config(['BTC/USD']), jev: jevAt(api.url, { maxCallsPerDay: 2 }), session: always });
   await replay({ config: engine.config, jev: engine.jev, bars: new Map([['BTC/USD', makeBars({ start, count: 120 })]]) });
   assert.equal(api.requests.length, 2);
+});
+
+test('asking Jev ahead of time gives the same replay as asking in turn', async (t) => {
+  // An answer that depends on the question, so a mixed-up lookup would show.
+  const api = await fakeTypeSafe((id, b) => { let h = 7; for (const c of JSON.stringify(b.state) + id) h = (h * 31 + c.charCodeAt(0)) % 997; return h / 997; });
+  t.after(api.close);
+  const run = { config: config(['BTC/USD', 'ETH/USD']), everyMinutes: 5, bars: new Map([
+    ['BTC/USD', makeBars({ start: Date.UTC(2026, 0, 5), count: 500, noise: 0.1 })],
+    ['ETH/USD', makeBars({ start: Date.UTC(2026, 0, 5), count: 500, noise: 0.1, seed: 4 })],
+  ]) };
+  const inTurn = await replay({ ...run, jev: jevAt(api.url) });
+  const ahead = await askAhead({ ...run, jev: jevAt(api.url) });
+  const fast = await replay({ ...run, jev: ahead.jev });
+  assert.ok(inTurn.accounts.jev.trades.length > 3);
+  assert.deepEqual(fast.accounts.jev.trades, inTurn.accounts.jev.trades);
+  assert.deepEqual(fast.scores.jev.summary(), inTurn.scores.jev.summary());
 });
 
 test('a stale price is never traded on', async () => {

@@ -44,7 +44,7 @@ npm run replay -- --days 20 --symbols SPY,NVDA --every 5
 npm run replay -- --days 5 --no-jev    # free, no Jev requests
 ```
 
-A replay runs the live code over past one-minute prices. It assumes a spread, because past bars do not include one,
+A replay runs the live code over past one-minute prices. Seven days of two symbols costs about $0.14 in Jev requests. It assumes a spread, because past bars do not include one,
 and it does not include past news. Treat it as a first filter. The live run is the real test.
 
 ## How a trade happens
@@ -63,11 +63,19 @@ These limits run in code, even when Jev does not answer. They are set in [`src/c
 
 Every fill pays the spread, 0.02% slippage and, for crypto, a 0.25% fee per side.
 
-### Crypto fees are the main obstacle
+### First results: crypto
 
-Buying and selling crypto costs about 0.55% per round trip here, and most 15-minute moves are smaller than that.
-On 30 days of real BTC and ETH prices (December 2026), the no-Jev rules lost 43% over 431 trades. They paid $4,654 in costs
-and lost $4,270, so without costs they would have been roughly flat. US stocks have no commission, which makes them the fairer test.
+Seven days of real BTC and ETH prices, replayed on December 31, 2026 with `jev-1.16.0`:
+
+| Account | Result | Trades | Costs paid | Forecasts right |
+|---|---|---|---|---|
+| Jev | -11.74% | 94 | $1,281 | 46.9% of 1,340 |
+| Same rules, no Jev | -12.49% | 109 | $1,489 | 46.9% of 1,340 |
+| Buy and hold | +7.79% | 0 | $29 | |
+
+Jev's forecasts were no better than a coin flip, and costs were larger than the loss. A crypto round trip costs about 0.55% here,
+and most 15-minute moves are smaller than that. US stocks have no commission and come with news for Jev to read, so they
+are the fairer test. They have not been tested yet.
 
 ## What paper trading leaves out
 
