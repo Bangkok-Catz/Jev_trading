@@ -4,13 +4,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Alpaca } from './alpaca.js';
-import { isCrypto, loadConfig } from './config.js';
+import { isCrypto, JEV_DOLLARS_PER_MILLION_TOKENS, loadConfig } from './config.js';
 import { dayKey, Engine, inRegularHours } from './engine.js';
 import { Jev } from './jev.js';
 
 const MIN = 60_000;
-// Bars carry no quotes, so assume a spread. Half of this is paid on each side.
-const ASSUMED_SPREAD_BPS = { crypto: 8, stock: 3 };
+// Bars carry no quotes, so assume a spread. Half of this is paid on each side. Live BTC and ETH quotes were about 2.
+const ASSUMED_SPREAD_BPS = { crypto: 4, stock: 3 };
 
 /** @param bars Map(symbol -> one-minute bars, oldest first) */
 export async function replay({ config, jev, bars, news = [], everyMinutes = 5, onProgress }) {
@@ -98,7 +98,7 @@ async function main() {
   });
   if (process.stdout.isTTY) process.stdout.write('\r');
   console.log(`\n${report(engine)}`);
-  if (jev.enabled) console.log(`\n${jev.usage.totalCalls} Jev requests, ${jev.usage.totalTokens.toLocaleString('en-US')} tokens.${jev.status.lastError ? ` Last error: ${jev.status.lastError}` : ''}`);
+  if (jev.enabled) console.log(`\n${jev.usage.totalCalls} Jev requests, ${jev.usage.totalTokens.toLocaleString('en-US')} tokens, about $${((jev.usage.totalTokens / 1e6) * JEV_DOLLARS_PER_MILLION_TOKENS).toFixed(3)}.${jev.status.lastError ? ` Last error: ${jev.status.lastError}` : ''}`);
   mkdirSync(config.dataDir, { recursive: true });
   const file = join(config.dataDir, `replay-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
   writeFileSync(file, JSON.stringify(engine.save()));

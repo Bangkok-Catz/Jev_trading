@@ -1,4 +1,6 @@
 // Live paper trading: real prices in, fake money out.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Alpaca } from './alpaca.js';
 import { isCrypto, loadConfig, REAL_DATA_URL } from './config.js';
 import { Engine } from './engine.js';
@@ -23,8 +25,12 @@ if (!alpaca.hasKeys) {
 }
 if (!jev.enabled) notices.push('Jev is off: TYPESAFE_API_KEY is not set.');
 
-// A run is only comparable with itself, so changing the setup starts a new one.
-const setup = JSON.stringify([config.symbols, config.startCash, config.horizonMinutes, jev.enabled]);
+// A run is only comparable with itself, so changing the setup, the questions or the limits starts a new one.
+const strategy = createHash('sha256').update(JSON.stringify(config.trading));
+for (const f of ['questions.js', 'rules.js']) strategy.update(readFileSync(new URL(f, import.meta.url)));
+const setup = JSON.stringify([
+  config.symbols, config.startCash, config.horizonMinutes, jev.enabled && jev.model, strategy.digest('hex').slice(0, 12),
+]);
 let saved = loadState(config.dataDir);
 if (saved && saved.setup !== setup) {
   console.log(`Settings changed, starting a new run. The old one is kept in ${archiveState(config.dataDir)}`);

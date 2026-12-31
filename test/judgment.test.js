@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toQuote } from '../src/alpaca.js';
 import { features } from '../src/features.js';
-import { buildQuestions, buildState, decide } from '../src/questions.js';
+import { buildQuestions, buildState, decide, describeCandle } from '../src/questions.js';
 import { ruleAnswers } from '../src/rules.js';
 import { Scorecard, verdict, wilson } from '../src/scorecard.js';
 import { makeBars } from './fakes.js';
@@ -46,9 +46,18 @@ test('what Jev sees has no dates, no raw prices, and mentions news only when the
   const f = features(bars, { bid: 54321, ask: 54321, mid: 54321 }, now);
   const state = buildState('BTC/USD', 'cryptocurrency', f, [], now);
   assert.doesNotMatch(JSON.stringify(state), /2026|543\d\d/);
+  assert.equal(state.candles.list.length, 13);
+  assert.doesNotMatch(JSON.stringify(state), /NaN|undefined|null/);
   assert.equal('news' in state, false);
   assert.equal('good_news' in buildQuestions('BTC/USD', 15, false), false);
   assert.equal('good_news' in buildQuestions('BTC/USD', 15, true), true);
+});
+
+test('candles are described the way a person would', () => {
+  const before = [{ o: 100, h: 100.2, l: 99.8, c: 100 }];
+  assert.equal(describeCandle({ o: 100, h: 101, l: 100, c: 101 }, before, 0.4), 'sharp rise, closed near its high, new high');
+  assert.equal(describeCandle({ o: 100, h: 100, l: 99.6, c: 99.6 }, before, 0.4), 'clear fall, closed near its low, new low');
+  assert.equal(describeCandle({ o: 100, h: 100.1, l: 99.9, c: 100 }, before, 0.4), 'about unchanged');
 });
 
 test('the no-AI rules can tell a climb from a slide', () => {

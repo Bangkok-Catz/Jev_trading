@@ -19,7 +19,7 @@ npm start               # dashboard at http://localhost:8787
 | Key | What it adds | Cost |
 |---|---|---|
 | none | Live BTC and ETH, traded by the two comparison accounts | Free |
-| `TYPESAFE_API_KEY` | Jev's own account | Paid per use, capped by `JEV_MAX_CALLS_PER_DAY` |
+| `TYPESAFE_API_KEY` | Jev's own account | Paid per use, at most about $0.30 a day at the default limit |
 | `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` | US stocks and headlines. Use **paper** keys | Free |
 
 The bot only trades while it is running. Stopping and starting it carries on the same run.
@@ -62,6 +62,12 @@ These limits run in code, even when Jev does not answer. They are set in [`src/c
 - Stocks are sold five minutes before the close.
 
 Every fill pays the spread, 0.02% slippage and, for crypto, a 0.25% fee per side.
+
+### Crypto fees are the main obstacle
+
+Buying and selling crypto costs about 0.55% per round trip here, and most 15-minute moves are smaller than that.
+On 30 days of real BTC and ETH prices (December 2026), the no-Jev rules lost 43% over 431 trades. They paid $4,654 in costs
+and lost $4,270, so without costs they would have been roughly flat. US stocks have no commission, which makes them the fairer test.
 
 ## What paper trading leaves out
 

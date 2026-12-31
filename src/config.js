@@ -39,12 +39,16 @@ export function loadConfig() {
     jev: {
       apiKey: text('TYPESAFE_API_KEY'),
       baseUrl: text('TYPESAFE_BASE_URL'),
-      model: text('TYPESAFE_DEFAULT_MODEL', 'jev-latest'),
+      // A fixed version, because an alias can switch models in the middle of a run.
+      model: text('TYPESAFE_DEFAULT_MODEL', 'jev-1.16.0'),
       maxCallsPerDay: num('JEV_MAX_CALLS_PER_DAY', 8000),
     },
     trading: TRADING,
   };
 }
+
+// Standard price from docs.typesafe.ai/models, used only to show an estimate. Output is free.
+export const JEV_DOLLARS_PER_MILLION_TOKENS = 0.042;
 
 export const TRADING = {
   // What it costs to trade. These are what make or break day trading, so they are charged on every fill.

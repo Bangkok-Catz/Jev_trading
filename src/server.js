@@ -1,7 +1,7 @@
 // A read-only dashboard. There is nothing here to change or trade, and no key is ever sent to the browser.
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { isCrypto } from './config.js';
+import { isCrypto, JEV_DOLLARS_PER_MILLION_TOKENS } from './config.js';
 
 const page = readFileSync(new URL('../public/index.html', import.meta.url));
 
@@ -65,6 +65,7 @@ export function view({ engine, config, health, notices, clock, simulated }) {
       on: engine.jev.enabled, model: engine.jev.status.servedBy ?? engine.jev.model, latencyMs: engine.jev.status.latencyMs,
       error: engine.jev.enabled ? engine.jev.status.lastError : null,
       callsToday: engine.jev.usage.calls, totalCalls: engine.jev.usage.totalCalls, totalTokens: engine.jev.usage.totalTokens,
+      dollars: (engine.jev.usage.totalTokens / 1e6) * JEV_DOLLARS_PER_MILLION_TOKENS,
     },
     curve: thin(engine.curve, 400),
   };

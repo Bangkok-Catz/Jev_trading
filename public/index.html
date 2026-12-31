@@ -343,7 +343,7 @@ function drawScores(s) {
   })).childNodes);
   $('scores-note').textContent = `Each forecast says whether the price will be higher ${s.horizonMinutes} minutes later. Guessing gets 50%. If the likely range includes 50%, it has not shown any skill yet.`;
   $('costs').replaceChildren(...table(['', 'Fees', 'Spread and slippage'], accountKeys(s).map((k) => [NAMES[k], money(s.accounts[k].fees), money(s.accounts[k].costs)])).childNodes);
-  $('usage').textContent = s.jev.on ? `Jev: ${s.jev.callsToday.toLocaleString('en-US')} requests today, ${s.jev.totalTokens.toLocaleString('en-US')} tokens in total${s.jev.latencyMs ? `, last answer in ${s.jev.latencyMs} ms` : ''}.` : '';
+  $('usage').textContent = s.jev.on ? `Jev: ${s.jev.callsToday.toLocaleString('en-US')} requests today, about ${money(s.jev.dollars, 3)} spent in total${s.jev.latencyMs ? `, last answer in ${s.jev.latencyMs} ms` : ''}.` : '';
 }
 
 async function refresh() {
