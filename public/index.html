@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jev paper trading</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10); --wash: rgba(11,11,11,.04);
+  --jev: #257de0; --rules: #f47230; --hold: #00b894;
+  --up: #006c10; --down: #b3261e; --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10); --wash: rgba(255,255,255,.05);
+    --jev: #338ced; --rules: #e76624; --hold: #00a888;
+    --up: #53c556; --down: #f2837b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 16px 16px 48px; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+h1 { font-size: 17px; font-weight: 650; margin: 0; }
+h2 { font-size: 15px; font-weight: 650; margin: 0; }
+p { margin: 0; }
+.quiet { color: var(--ink-2); font-size: 13px; }
+.card { background: var(--surface); border-radius: 12px; box-shadow: 0 0 0 1px var(--ring); padding: 16px; min-width: 0; }
+.cols { display: grid; gap: 16px; }
+@media (max-width: 859px) { .cols > .stack { display: contents; } .first { order: -2; } .prices { order: -1; } }
+@media (min-width: 860px) { .cols { grid-template-columns: 5fr 4fr; align-items: start; } }
+.stack { display: grid; gap: 16px; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); }
+
+.note { border-radius: 10px; padding: 10px 14px; background: var(--wash); font-size: 14px; }
+.note.bad { box-shadow: inset 0 0 0 1px var(--critical); }
+.note.fake { box-shadow: inset 0 0 0 1px var(--warning); }
+
+.verdict { display: grid; gap: 16px; }
+@media (min-width: 700px) { .verdict { grid-template-columns: 1fr auto; align-items: center; } }
+.verdict strong { display: flex; align-items: center; gap: 10px; font-size: 22px; line-height: 1.25; font-weight: 650; margin-bottom: 4px; }
+.verdict svg { flex: none; }
+.verdict p { max-width: 58ch; }
+.hero { font-size: 48px; line-height: 1.05; font-weight: 600; letter-spacing: -.02em; }
+
+.accounts { display: grid; gap: 0; margin-bottom: 12px; }
+.account { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; }
+.account i { height: 2px; border-radius: 1px; }
+.account b { font-weight: 600; min-width: 64px; text-align: right; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 220px; overflow: visible; touch-action: pan-y; }
+.chart text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); box-shadow: 0 0 0 1px var(--ring), 0 6px 20px rgba(0,0,0,.18); border-radius: 8px; padding: 8px 10px; font-size: 13px; white-space: nowrap; display: none; }
+.tip div { display: flex; align-items: center; gap: 8px; }
+.tip i { width: 12px; height: 2px; border-radius: 1px; }
+.tip b { min-width: 58px; text-align: right; }
+
+.symbol { border-top: 1px solid var(--grid); }
+.symbol:first-child { border-top: 0; }
+.symbol summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(74px, 1fr) 72px auto; gap: 2px 14px; align-items: center; padding: 10px 6px; margin: 0 -6px; border-radius: 8px; }
+.symbol summary::-webkit-details-marker { display: none; }
+.symbol summary:hover { background: var(--wash); }
+.symbol summary:focus-visible, button:focus-visible { outline: 2px solid var(--jev); outline-offset: 1px; }
+.symbol .price { text-align: right; }
+.symbol .view { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; }
+.symbol .spark { width: 72px; height: 24px; overflow: visible; }
+.answers { padding: 4px 0 14px; display: grid; gap: 8px; }
+.answer { display: grid; grid-template-columns: 1fr 88px 40px; gap: 10px; align-items: center; font-size: 13px; }
+.answer span:last-child { text-align: right; }
+.meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--jev) 20%, var(--surface)); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--jev); border-radius: 3px; }
+
+.rows > div { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 9px 0; border-top: 1px solid var(--grid); }
+.rows > div:first-child { border-top: 0; padding-top: 0; }
+.rows .right { text-align: right; }
+.rows .wide { grid-column: 1 / -1; }
+.more { font: inherit; font-size: 13px; color: var(--ink); background: var(--wash); border: 0; border-radius: 8px; padding: 8px 14px; margin-top: 8px; cursor: pointer; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { font: inherit; font-size: 13px; color: var(--ink-2); background: none; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.tabs button[aria-pressed=true] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.scores { width: 100%; border-collapse: collapse; font-size: 14px; }
+.scores th { text-align: left; font-weight: 400; color: var(--ink-2); font-size: 13px; padding: 0 0 6px; }
+.scores td { padding: 6px 0; border-top: 1px solid var(--grid); }
+.scores th:not(:first-child), .scores td:not(:first-child) { text-align: right; padding-left: 12px; }
+details.table summary { cursor: pointer; font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+details.table div { max-height: 220px; overflow: auto; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jev paper trading</h1>
+    <p class="quiet" id="status">Connecting...</p>
+  </header>
+  <div id="notes" class="stack"></div>
+  <section class="card verdict" id="verdict" aria-live="polite"></section>
+  <div class="cols">
+    <div class="stack">
+      <section class="card first">
+        <div class="head"><h2>Result so far, after costs</h2><span class="quiet" id="since"></span></div>
+        <div class="accounts" id="accounts"></div>
+        <div class="chart" id="chart"></div>
+        <details class="table"><summary>Show as a table</summary><div id="curve-table"></div></details>
+      </section>
+      <section class="card">
+        <div class="head"><h2>Trades</h2><div class="tabs" id="tabs"></div></div>
+        <div class="rows" id="trades"></div>
+        <button type="button" class="more" id="more" hidden></button>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card prices">
+        <div class="head"><h2>Live prices</h2><span class="quiet" id="market"></span></div>
+        <div id="symbols"></div>
+      </section>
+      <section class="card">
+        <div class="head"><h2>Were the forecasts right?</h2></div>
+        <table class="scores" id="scores"></table>
+        <p class="quiet" id="scores-note" style="margin-top:10px"></p>
+      </section>
+      <section class="card">
+        <div class="head"><h2>What trading cost</h2></div>
+        <table class="scores" id="costs"></table>
+        <p class="quiet" id="usage" style="margin-top:10px"></p>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') n.className = v; else if (k === 'style') n.style.cssText = v;
+    else if (k.startsWith('on')) n[k] = v; else n.setAttribute(k, v);
+  }
+  n.append(...kids.filter((k) => k !== null && k !== undefined));
+  return n;
+};
+const svg = (tag, props = {}, ...kids) => {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props)) n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+};
+const NAMES = { jev: 'Jev', rules: 'Same rules, no Jev', hold: 'Buy and hold' };
+const ASKED = {
+  climbing: 'Steady climb', choppy: 'Going sideways', stretched: 'Just jumped', fading: 'Buying is fading',
+  higher: 'Higher soon', good_news: 'Good news', bad_news: 'Bad news',
+};
+const money = (x, digits = 2) => (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const gain = (x) => (x >= 0 ? '+' : '-') + money(Math.abs(x));
+const pct = (x) => (x >= 0 ? '+' : '-') + Math.abs(x).toFixed(2) + '%';
+const priceText = (x) => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: x < 5 ? 4 : 2 });
+const tone = (x) => (Math.abs(x) < 0.005 ? '' : x > 0 ? 'up' : 'down');
+const clockText = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayText = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const accountKeys = (s) => (s.jev.on ? ['jev', 'rules', 'hold'] : ['rules', 'hold']);
+
+let shown = 'jev';
+let last = null;
+let hover = null;
+let allTrades = false;
+const opened = new Set();
+
+function icon(state) {
+  const color = { good: 'var(--good)', bad: 'var(--critical)' }[state] ?? 'var(--ink-2)';
+  const mark = { good: 'M7 12.5l3.2 3.2L17 9', bad: 'M8 8l8 8M16 8l-8 8', early: 'M12 7v5.2l3.2 2', off: 'M8 12h8' }[state];
+  return svg('svg', { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', style: `stroke:${color}`, 'aria-hidden': 'true' },
+    svg('circle', { cx: 12, cy: 12, r: 10 }), svg('path', { d: mark }));
+}
+
+function render(s) {
+  last = s;
+  const late = s.pricesAt ? Math.round((s.now - s.pricesAt) / 1000) : null;
+  $('status').textContent = `${s.simulated ? 'Made-up prices' : 'Real prices'}, fake money. ${late === null ? 'No prices yet' : late > 60 ? `Prices are ${Math.round(late / 60)} min old` : `Updated ${clockText(s.pricesAt)}`}`;
+
+  const notes = [];
+  if (s.simulated) notes.push(el('p', { class: 'note fake' }, 'These prices are generated for testing. Nothing here says anything about Jev or the real market.'));
+  for (const e of s.errors) notes.push(el('p', { class: 'note bad' }, `${e.part} is not updating: ${e.message}. Trying again automatically.`));
+  if (s.jev.error) notes.push(el('p', { class: 'note bad' }, `${s.jev.error}. Jev's account makes no new trades until this clears. Its stops still work.`));
+  for (const n of s.notices) notes.push(el('p', { class: 'note' }, n));
+  $('notes').replaceChildren(...notes);
+  $('notes').hidden = !notes.length;
+
+  const main = s.accounts[s.jev.on ? 'jev' : 'rules'];
+  const ret = (main.equity / main.startCash - 1) * 100;
+  $('verdict').replaceChildren(
+    el('div', {}, el('strong', {}, icon(s.verdict.state), s.verdict.title), el('p', {}, s.verdict.detail)),
+    el('div', {}, el('p', { class: 'quiet' }, s.jev.on ? "Jev's account" : 'Rules account, no Jev'), el('div', { class: 'hero' }, money(main.equity)),
+      el('p', { class: tone(ret) }, `${gain(main.equity - main.startCash)} (${pct(ret)})`)));
+
+  $('since').textContent = s.startedAt ? `Since ${dayText(s.startedAt)}` : '';
+  $('accounts').replaceChildren(...accountKeys(s).map((k) => {
+    const a = s.accounts[k];
+    const r = (a.equity / a.startCash - 1) * 100;
+    return el('div', { class: 'account' }, el('i', { style: `background:var(--${k})` }), el('span', {}, NAMES[k]),
+      el('span', { class: 'quiet num' }, k === 'hold' ? '' : `${a.tradeCount} trade${a.tradeCount === 1 ? '' : 's'}`), el('b', { class: `num ${tone(r)}` }, pct(r)));
+  }));
+  drawChart(s);
+  drawTable(s);
+  drawSymbols(s);
+  drawTrades(s);
+  drawScores(s);
+}
+
+function niceStep(span) {
+  const raw = span / 3;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((m) => m * p).find((x) => x >= raw);
+}
+
+function drawChart(s) {
+  const box = $('chart');
+  const pts = s.curve;
+  if (pts.length < 2) { box.replaceChildren(el('p', { class: 'quiet' }, 'The chart starts after two minutes of prices.')); return; }
+  const keys = accountKeys(s);
+  const col = { jev: 1, rules: 2, hold: 3 };
+  const W = box.clientWidth, H = 220, L = 46, R = 8, T = 8, B = 24;
+  const values = pts.flatMap((p) => keys.map((k) => p[col[k]])).concat(0);
+  let lo = Math.min(...values), hi = Math.max(...values);
+  if (hi - lo < 0.1) { lo -= 0.05; hi += 0.05; }
+  const step = niceStep(hi - lo);
+  lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step;
+  const t0 = pts[0][0], t1 = pts.at(-1)[0];
+  const x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R);
+  const y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
+  const digits = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `Percent gain since the start. ${keys.map((k) => `${NAMES[k]} ${pct(pts.at(-1)[col[k]])}`).join(', ')}` });
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    const zero = Math.abs(v) < step / 1e3;
+    root.append(svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), style: `stroke:var(${zero ? '--axis' : '--grid'})` }),
+      svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, `${zero ? '0' : (v > 0 ? '+' : '-') + Math.abs(v).toFixed(digits)}%`));
+  }
+  const label = t1 - t0 > 20 * 3600e3 ? (t) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }) : clockText;
+  root.append(svg('text', { x: L, y: H - 4 }, label(t0)), svg('text', { x: W - R, y: H - 4, 'text-anchor': 'end' }, label(t1)));
+  for (const k of [...keys].reverse()) {
+    root.append(svg('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)} ${y(p[col[k]]).toFixed(1)}`).join(''), style: `fill:none;stroke:var(--${k});stroke-width:2;stroke-linejoin:round;stroke-linecap:round` }));
+  }
+  const cross = svg('line', { y1: T, y2: H - B, style: 'stroke:var(--axis);visibility:hidden' });
+  const dots = keys.map((k) => svg('circle', { r: 4, style: `fill:var(--${k});stroke:var(--surface);stroke-width:2;visibility:hidden` }));
+  root.append(cross, ...dots);
+  const tip = el('div', { class: 'tip' });
+  const show = (i) => {
+    hover = i;
+    const vis = i === null ? 'hidden' : 'visible';
+    cross.style.visibility = vis;
+    for (const d of dots) d.style.visibility = vis;
+    tip.style.display = i === null ? 'none' : 'block';
+    if (i === null) return;
+    const p = pts[i], px = x(p[0]);
+    cross.setAttribute('x1', px); cross.setAttribute('x2', px);
+    dots.forEach((d, n) => { d.setAttribute('cx', px); d.setAttribute('cy', y(p[col[keys[n]]])); });
+    tip.replaceChildren(el('span', { class: 'quiet' }, dayText(p[0])), ...keys.map((k) => el('div', {}, el('i', { style: `background:var(--${k})` }), el('b', { class: 'num' }, pct(p[col[k]])), el('span', { class: 'quiet' }, NAMES[k]))));
+    tip.style.left = `${px > W / 2 ? px - tip.offsetWidth - 12 : px + 12}px`;
+  };
+  const move = (e) => {
+    const px = e.clientX - root.getBoundingClientRect().left;
+    const t = t0 + ((px - L) / (W - L - R)) * (t1 - t0);
+    let best = 0;
+    pts.forEach((p, i) => { if (Math.abs(p[0] - t) < Math.abs(pts[best][0] - t)) best = i; });
+    show(best);
+  };
+  root.onpointermove = move; root.onpointerdown = move; root.onpointerleave = () => show(null); root.onblur = () => show(null);
+  root.onfocus = () => { if (hover === null) show(pts.length - 1); };
+  root.onkeydown = (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (d) { e.preventDefault(); show(Math.min(pts.length - 1, Math.max(0, (hover ?? pts.length - 1) + d))); }
+  };
+  const focused = box.firstChild && document.activeElement === box.firstChild;
+  box.replaceChildren(root, tip);
+  if (hover !== null) show(Math.min(hover, pts.length - 1));
+  if (focused) root.focus();
+}
+
+function drawTable(s) {
+  const keys = accountKeys(s), col = { jev: 1, rules: 2, hold: 3 };
+  const step = Math.max(1, Math.ceil(s.curve.length / 40));
+  const rows = s.curve.filter((_, i) => i % step === 0 || i === s.curve.length - 1).reverse();
+  $('curve-table').replaceChildren(table(['Time', ...keys.map((k) => NAMES[k])], rows.map((p) => [dayText(p[0]), ...keys.map((k) => pct(p[col[k]]))])));
+}
+const table = (head, rows) => el('table', { class: 'scores num' }, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c))))));
+
+function spark(values) {
+  const root = svg('svg', { class: 'spark', viewBox: '0 0 72 24', 'aria-hidden': 'true' });
+  if (values.length < 2) return root;
+  const lo = Math.min(...values), span = Math.max(...values) - lo || 1;
+  const xy = values.map((v, i) => [(i / (values.length - 1)) * 68 + 1, 22 - ((v - lo) / span) * 20]);
+  root.append(svg('path', { d: xy.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(''), style: 'fill:none;stroke:var(--axis);stroke-width:1.5;stroke-linejoin:round' }),
+    svg('circle', { cx: xy.at(-1)[0], cy: xy.at(-1)[1], r: 2.5, style: 'fill:var(--ink)' }));
+  return root;
+}
+
+function drawSymbols(s) {
+  const m = s.stockMarket;
+  $('market').textContent = !m ? 'Crypto, open all day and night' : m.open ? `US stocks open until ${clockText(m.nextClose)}` : m.nextOpen ? `US stocks open ${dayText(m.nextOpen)}` : 'US stocks closed';
+  $('symbols').replaceChildren(...s.symbols.map((x) => {
+    const r = x.read, view = r?.jev ?? r?.rules, who = r?.jev ? 'Jev' : 'Rules';
+    const verb = { buy: 'Buy', sell: 'Sell', hold: 'No trade' };
+    const words = !r ? 'Waiting for the first look' : r.waiting ? r.waiting : `${who}: ${verb[view.action]}. ${view.reason}`;
+    const inJev = s.accounts.jev.positions.some((p) => p.symbol === x.symbol);
+    const row = el('details', { class: 'symbol' },
+      el('summary', {}, el('b', {}, x.symbol, inJev ? el('span', { class: 'quiet', style: 'font-weight:400' }, ' holding') : null), spark(x.spark),
+        el('span', { class: 'price num' }, x.price === null ? 'No price' : priceText(x.price), ' ', x.change === null ? null : el('span', { class: tone(x.change), style: 'font-size:13px' }, pct(x.change))),
+        el('span', { class: 'view quiet' }, el('span', {}, words), view ? el('span', { class: 'num', style: 'white-space:nowrap' }, `${Math.round(view.answers.higher * 100)}% up in ${s.horizonMinutes}m`) : null)),
+      view ? el('div', { class: 'answers' }, el('p', { class: 'quiet' }, `${r.jev ? "Jev's answers" : 'Rule answers, no Jev'} at ${clockText(r.t)}, as the chance of yes`),
+        ...Object.entries(view.answers).map(([id, p]) => el('div', { class: 'answer' }, el('span', {}, ASKED[id] ?? id), el('div', { class: 'meter' }, el('i', { style: `width:${p * 100}%` })), el('span', { class: 'num' }, `${Math.round(p * 100)}%`)))) : null);
+    row.open = opened.has(x.symbol);
+    row.ontoggle = () => (row.open ? opened.add(x.symbol) : opened.delete(x.symbol));
+    return row;
+  }));
+}
+
+function drawTrades(s) {
+  const keys = accountKeys(s).filter((k) => k !== 'hold');
+  if (!keys.includes(shown)) shown = keys[0];
+  $('tabs').replaceChildren(...(keys.length > 1 ? keys.map((k) => el('button', { type: 'button', 'aria-pressed': String(k === shown), onclick: () => { shown = k; drawTrades(last); } }, NAMES[k])) : []));
+  const a = s.accounts[shown];
+  const open = a.positions.map((p) => el('div', {}, el('b', {}, `${p.symbol}, open`), el('span', { class: `right num ${tone(p.pnl)}` }, `${gain(p.pnl)} (${pct(p.pnlPct)})`),
+    el('span', { class: 'quiet wide' }, `${p.reason}. Bought at ${priceText(p.entry)}, stop ${priceText(p.stop)}, target ${priceText(p.target)}`)));
+  const FEW = 6;
+  const done = (allTrades ? a.trades : a.trades.slice(0, FEW)).map((t) => el('div', {}, el('b', {}, t.symbol), el('span', { class: `right num ${tone(t.pnl)}` }, `${gain(t.pnl)} (${pct(t.pnlPct)})`),
+    el('span', { class: 'quiet' }, `${t.reasonIn}, then ${t.reasonOut.charAt(0).toLowerCase()}${t.reasonOut.slice(1)}`), el('span', { class: 'quiet right num' }, dayText(t.closedAt))));
+  $('trades').replaceChildren(...(a.halted ? [el('div', {}, el('b', {}, 'Stopped for today'), el('span'), el('span', { class: 'quiet' }, 'The daily loss limit was reached.'))] : []),
+    ...(open.length + done.length ? [...open, ...done] : [el('p', { class: 'quiet' }, 'No trades yet. It only buys when the answers line up, so quiet stretches are normal.')]));
+  $('more').hidden = a.trades.length <= FEW;
+  $('more').textContent = allTrades ? 'Show fewer' : `Show the last ${a.trades.length}`;
+  $('more').onclick = () => { allTrades = !allTrades; drawTrades(last); };
+}
+
+function drawScores(s) {
+  const keys = s.jev.on ? ['jev', 'rules'] : ['rules'];
+  const whole = (x) => `${Math.round(x * 100)}%`;
+  $('scores').replaceChildren(...table(['', 'Right', 'Likely range', 'Checked'], keys.map((k) => {
+    const f = s.forecasts[k];
+    return [NAMES[k], f.n ? whole(f.hitRate) : 'None yet', f.n ? `${whole(f.low)} to ${whole(f.high)}` : '', String(f.n)];
+  })).childNodes);
+  $('scores-note').textContent = `Each forecast says whether the price will be higher ${s.horizonMinutes} minutes later. Guessing gets 50%. If the likely range includes 50%, it has not shown any skill yet.`;
+  $('costs').replaceChildren(...table(['', 'Fees', 'Spread and slippage'], accountKeys(s).map((k) => [NAMES[k], money(s.accounts[k].fees), money(s.accounts[k].costs)])).childNodes);
+  $('usage').textContent = s.jev.on ? `Jev: ${s.jev.callsToday.toLocaleString('en-US')} requests today, ${s.jev.totalTokens.toLocaleString('en-US')} tokens in total${s.jev.latencyMs ? `, last answer in ${s.jev.latencyMs} ms` : ''}.` : '';
+}
+
+async function refresh() {
+  if (document.hidden) return;
+  try {
+    const res = await fetch('/api/state');
+    if (!res.ok) throw new Error();
+    render(await res.json());
+  } catch { $('status').textContent = 'Lost contact with the bot. Is it still running?'; }
+}
+refresh();
+setInterval(refresh, 5000);
+document.addEventListener('visibilitychange', refresh);
+addEventListener('resize', () => last && drawChart(last));
+</script>
+</body>
+</html>

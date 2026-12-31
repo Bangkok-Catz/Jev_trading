@@ -1,0 +1,84 @@
+# Jev paper trading
+
+Day trades US stocks and crypto on **real live prices** with **fake money**, to find out whether
+[Jev](https://typesafe.ai) (TypeSafe AI's fast decision model) is any good at it.
+
+It cannot place a real order. There is no code for it.
+
+## Start
+
+You need [Node.js](https://nodejs.org) 22.9 or newer.
+
+```sh
+npm install
+cp .env.example .env    # then add your keys
+npm run check           # tests each connection
+npm start               # dashboard at http://localhost:8787
+```
+
+| Key | What it adds | Cost |
+|---|---|---|
+| none | Live BTC and ETH, traded by the two comparison accounts | Free |
+| `TYPESAFE_API_KEY` | Jev's own account | Paid per use, capped by `JEV_MAX_CALLS_PER_DAY` |
+| `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` | US stocks and headlines. Use **paper** keys | Free |
+
+The bot only trades while it is running. Stopping and starting it carries on the same run.
+`npm run reset` starts over and keeps the old run in `data/`.
+
+## How you know if it works
+
+Three accounts start with the same fake money and see the same prices:
+
+- **Jev**: Jev judges the chart and the news, code makes the trade.
+- **Same rules, no Jev**: the same trading rules, with simple arithmetic in place of Jev.
+- **Buy and hold**: buys once and does nothing.
+
+Jev is only worth using if it beats both, after costs. The dashboard says "Too early to tell" until 100 forecasts
+have been checked and 30 trades closed. It also checks each up-or-down forecast against what the price really did.
+
+## Test on past days
+
+```sh
+npm run replay -- --days 5 --symbols BTC/USD,ETH/USD
+npm run replay -- --days 20 --symbols SPY,NVDA --every 5
+npm run replay -- --days 5 --no-jev    # free, no Jev requests
+```
+
+A replay runs the live code over past one-minute prices. It assumes a spread, because past bars do not include one,
+and it does not include past news. Treat it as a first filter. The live run is the real test.
+
+## How a trade happens
+
+Once a minute, for each symbol, Jev gets the last hour of candles plus recent headlines and answers small yes-or-no questions:
+is it climbing, going sideways, did it just jump, is the buying fading, is the news good or bad. A fixed table
+turns the answers into buy, sell or hold. The questions, the thresholds and the table are all in
+[`src/questions.js`](src/questions.js).
+
+These limits run in code, even when Jev does not answer. They are set in [`src/config.js`](src/config.js):
+
+- About 0.5% of the account at risk per trade, at most 25% in one symbol, at most three positions.
+- A stop on every position, and a target at twice the stop distance.
+- Down 2% on the day: everything is sold and trading stops until tomorrow.
+- Stocks are sold five minutes before the close.
+
+Every fill pays the spread, 0.02% slippage and, for crypto, a 0.25% fee per side.
+
+## What paper trading leaves out
+
+- Orders here always fill in full. Real ones can miss or move the price.
+- The free Alpaca stock feed covers one exchange (IEX), so prices can differ slightly from the full market.
+- It buys only. It does not short.
+- A good result is a reason to keep testing, not proof of future profit. This is not financial advice.
+
+## Working on it
+
+`npm test` runs everything against local stand-ins, with no keys or network.
+
+| File | Job |
+|---|---|
+| `src/questions.js` | What Jev sees and is asked, and the decision table |
+| `src/engine.js` | One loop, shared by live trading and replays |
+| `src/paper.js` | Fake-money account: fills, costs, stops, limits |
+| `src/scorecard.js` | Checks forecasts, writes the verdict |
+| `src/rules.js` | The no-Jev comparison |
+| `src/alpaca.js` | Prices, news and market hours (read only) |
